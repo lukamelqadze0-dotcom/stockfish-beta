@@ -31,7 +31,7 @@
   <header>
     <div>
       <h1>🐟 Stockfish BETA</h1>
-      <div id="status" class="tag">Lichess Masters Book + Engine Ready</div>
+      <div id="status" class="tag">Lichess Opening Book + Engine Ready</div>
     </div>
     <div class="controls">
       <button id="gateBtn" class="active" onclick="toggleGate()">Strict GM</button>
@@ -51,6 +51,7 @@
   <script>
     let game = null;
     let strictGate = true;
+    const VALID_FIRST_MOVES = ['e4', 'd4', 'Nf3', 'c4', 'g3', 'b3', 'f4', 'Nc3', 'e3', 'd3', 'c3'];
 
     function addMsg(text, who, sub = '') {
       const chat = document.getElementById('chat');
@@ -78,10 +79,10 @@
       btn.textContent = strictGate ? 'Strict GM' : 'Free Play';
     }
 
-    async function getMasterMoves(fen) {
+    async function getBookMoves(fen) {
       try {
-        const base = 'https://explorer.' + 'lichess.ovh/masters?fen=';
-        const res = await fetch(base + encodeURIComponent(fen) + '&topGames=0&recentGames=0');
+        const base = 'https://explorer.' + 'lichess.ovh/lichess?variant=standard&speeds=blitz,rapid,classical&ratings=2200,2500&fen=';
+        const res = await fetch(base + encodeURIComponent(fen));
         if (!res.ok) return [];
         const data = await res.json();
         return data.moves || [];
@@ -153,19 +154,19 @@
         addMsg(game.in_checkmate() ? 'Checkmate! Game over.' : 'Draw! Game over.', 'bot');
         return;
       }
-      const masters = await getMasterMoves(game.fen());
-      if (masters.length > 0) {
-        const top = masters.slice(0, 3);
+      const book = await getBookMoves(game.fen());
+      if (book.length > 0) {
+        const top = book.slice(0, 3);
         const pick = top[Math.floor(Math.random() * top.length)];
         const total = pick.white + pick.draws + pick.black;
         game.move(pick.san);
         updateBoard();
-        addMsg(pick.san, 'bot', `📖 GM Database (${total.toLocaleString()} master games)`);
+        addMsg(pick.san, 'bot', `📖 Opening Database (${total.toLocaleString()} games)`);
       } else {
         const pick = bestEngineMove(game, 3);
         game.move(pick);
         updateBoard();
-        addMsg(pick, 'bot', '⚙️ Engine Calculation (Out of GM book)');
+        addMsg(pick, 'bot', '⚙️ Engine Calculation (Out of book)');
       }
     }
 
@@ -187,13 +188,10 @@
         return;
       }
 
-      if (strictGate && game.history().length === 0) {
-        const masters = await getMasterMoves(testGame.fen());
-        if (masters.length < 50) {
-          addMsg(move.san, 'user');
-          addMsg(`The notation "${move.san}" is rejected by Strict GM mode. Play a real master opening (like e4, d4, Nf3, or c4), or toggle "Strict GM" off.`, 'bot');
-          return;
-        }
+      if (strictGate && game.history().length === 0 && !VALID_FIRST_MOVES.includes(move.san)) {
+        addMsg(move.san, 'user');
+        addMsg(`The notation "${move.san}" is rejected by Strict GM mode. Play a real master opening (like e4, d4, Nf3, or c4), or toggle "Strict GM" off.`, 'bot');
+        return;
       }
 
       game.move(move);
@@ -206,7 +204,7 @@
       game = new Chess();
       updateBoard();
       document.getElementById('chat').innerHTML = '';
-      addMsg('Stockfish BETA online. Connected to live GM Opening Database + Engine. Enter your first move.', 'bot');
+      addMsg('Stockfish BETA online. Connected to live Opening Database + Engine. Enter your first move.', 'bot');
     }
 
     window.addEventListener('load', resetGame);
