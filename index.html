@@ -2,212 +2,565 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stockfish BETA</title>
-  <script>
-    var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.' + 'net/npm/chess.js@0.10.3/chess.min.js';
-    document.head.appendChild(s);
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#11151b" />
+  <title>Stockfish BETA — Play vs Stockfish 19</title>
+  <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
-    body { margin: 0; background: #131316; color: #ececf1; display: flex; flex-direction: column; height: 100dvh; }
-    header { background: #1c1c21; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2c2c34; }
-    header h1 { margin: 0; font-size: 17px; }
-    .controls { display: flex; gap: 8px; }
-    button { background: #2b2b36; color: #fff; border: none; padding: 7px 11px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
-    button.active { background: #2563eb; }
-    #board-box { display: none; background: #1c1c21; padding: 12px; text-align: center; border-bottom: 1px solid #2c2c34; font-family: monospace; white-space: pre; font-size: 14px; line-height: 1.25; }
-    #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .msg { max-width: 78%; padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.4; }
-    .bot { background: #23232a; align-self: flex-start; border-bottom-left-radius: 4px; }
-    .user { background: #2563eb; align-self: flex-end; border-bottom-right-radius: 4px; }
-    .tag { font-size: 11px; color: #9ca3af; margin-top: 3px; }
-    form { display: flex; gap: 8px; padding: 12px; background: #1c1c21; border-top: 1px solid #2c2c34; }
-    input { flex: 1; background: #26262f; border: 1px solid #383844; color: #fff; padding: 12px; border-radius: 12px; font-size: 16px; outline: none; }
+    :root {
+      color-scheme: dark;
+      --bg: #10141a;
+      --panel: #191f28;
+      --panel-2: #202936;
+      --line: #2b3543;
+      --text: #f2f5f8;
+      --muted: #98a5b5;
+      --accent: #63e6be;
+      --accent-dark: #173f3a;
+      --light-square: #e6e4d8;
+      --dark-square: #718c78;
+      --selected: #f4e36c;
+      --last-move: rgba(240, 224, 83, .42);
+      --danger: #f07878;
+      --board-size: min(92vw, 560px);
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at 18% 0%, #1d2b31 0, transparent 42%), var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input, select { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    .app { width: min(1180px, 100%); margin: 0 auto; padding: 18px 18px 28px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .logo {
+      width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px;
+      background: linear-gradient(145deg, #75f0c7, #2ca98b); color: #08211b; font-size: 27px;
+      box-shadow: 0 8px 25px rgba(73, 222, 176, .17);
+    }
+    h1 { margin: 0; font-size: clamp(18px, 3vw, 23px); letter-spacing: -.45px; }
+    .subtitle { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .engine-pill { display: flex; align-items: center; gap: 8px; color: #b9f4df; background: #14332e; border: 1px solid #24564d; border-radius: 999px; padding: 8px 11px; font-size: 11px; font-weight: 800; letter-spacing: .55px; white-space: nowrap; }
+    .engine-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0bd61; box-shadow: 0 0 0 4px rgba(240,189,97,.12); }
+    .engine-pill.ready .engine-dot { background: var(--accent); box-shadow: 0 0 0 4px rgba(99,230,190,.12); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(290px, .85fr); align-items: start; gap: 18px; }
+    .board-panel, .side-panel { background: rgba(25,31,40,.94); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,.22); }
+    .board-panel { padding: 16px; }
+    .board-topline { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 13px; }
+    .turn-label { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 750; }
+    .turn-indicator { width: 10px; height: 10px; background: var(--accent); border-radius: 50%; }
+    .turn-label.black .turn-indicator { background: #aab3c0; }
+    .mini-label { color: var(--muted); font-size: 11px; }
+    .board-wrap { width: var(--board-size); max-width: 100%; margin: 0 auto; padding: 7px; background: #0c1015; border: 1px solid #35404d; border-radius: 12px; box-shadow: 0 12px 28px rgba(0,0,0,.28); }
+    #board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 5px; touch-action: manipulation; user-select: none; }
+    .square { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; cursor: pointer; }
+    .square.light { background: var(--light-square); }
+    .square.dark { background: var(--dark-square); }
+    .square.last::before { content: ""; position: absolute; inset: 0; background: var(--last-move); pointer-events: none; }
+    .square.selected { background: var(--selected) !important; }
+    .square.in-check { background: #d96d6d !important; }
+    .piece { position: relative; z-index: 1; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif; font-size: clamp(27px, 7.2vw, 54px); line-height: 1; cursor: grab; transform: translateY(-1px); }
+    .piece.white { color: #fff; -webkit-text-stroke: .55px #4b535d; text-shadow: 0 2px 1px rgba(0,0,0,.35), 0 0 2px rgba(0,0,0,.6); }
+    .piece.black { color: #17212a; -webkit-text-stroke: .25px #f1f0e8; text-shadow: 0 1px 1px rgba(255,255,255,.15); }
+    .coord { position: absolute; z-index: 2; font-size: clamp(8px, 1.7vw, 11px); font-weight: 800; line-height: 1; pointer-events: none; opacity: .85; }
+    .coord.file { bottom: 3px; right: 4px; }
+    .coord.rank { top: 3px; left: 4px; }
+    .light .coord { color: #718c78; }
+    .dark .coord { color: #f0f0dd; }
+    .legal-dot { position: absolute; z-index: 0; width: 24%; aspect-ratio: 1; border-radius: 50%; background: rgba(17,29,25,.27); pointer-events: none; }
+    .legal-capture { position: absolute; inset: 4%; z-index: 2; border: 4px solid rgba(17,29,25,.25); border-radius: 50%; pointer-events: none; }
+    .board-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .btn { border: 1px solid #394657; background: #273240; color: #f1f5f8; border-radius: 10px; padding: 10px 13px; font-size: 12px; font-weight: 750; cursor: pointer; transition: background .15s, transform .15s; }
+    .btn:active { transform: scale(.97); }
+    .btn.primary { background: #1b6656; border-color: #2b8b75; color: #eafff7; }
+    .btn:hover { filter: brightness(1.12); }
+    .controls-spacer { flex: 1; }
+    .depth-control { display: flex; align-items: center; gap: 7px; margin-left: auto; color: var(--muted); font-size: 11px; }
+    .depth-control select { color: var(--text); background: #222c38; border: 1px solid #394657; border-radius: 8px; padding: 8px 7px; font-size: 12px; }
+    .side-panel { padding: 17px; display: flex; flex-direction: column; gap: 15px; }
+    .section-title { margin: 0 0 9px; color: #cbd4de; font-size: 11px; font-weight: 850; text-transform: uppercase; letter-spacing: 1.15px; }
+    .engine-card { background: linear-gradient(145deg, #1c332f, #192a2d); border: 1px solid #2c534c; border-radius: 14px; padding: 14px; }
+    .engine-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .engine-name { color: #c6ffeb; font-weight: 850; font-size: 13px; }
+    .engine-version { color: #8ecab7; font-size: 10px; }
+    .engine-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .stat { background: rgba(6,19,17,.26); border-radius: 9px; padding: 9px 10px; }
+    .stat-label { color: #91b9ac; font-size: 10px; }
+    .stat-value { color: white; font-weight: 800; font-variant-numeric: tabular-nums; font-size: 17px; margin-top: 3px; }
+    .engine-message { color: #a9cfc3; font-size: 11px; line-height: 1.45; margin-top: 10px; min-height: 16px; }
+    .move-entry { display: flex; gap: 8px; }
+    .move-entry input { min-width: 0; flex: 1; width: 100%; background: #111820; border: 1px solid #394657; border-radius: 10px; padding: 12px; color: white; outline: none; font-size: 14px; }
+    .move-entry input:focus { border-color: #52caa6; box-shadow: 0 0 0 3px rgba(82,202,166,.12); }
+    .move-entry button { flex: 0 0 auto; }
+    .move-hint { color: var(--muted); font-size: 10px; margin-top: 7px; }
+    .moves-box { background: #111820; border: 1px solid #2c3744; border-radius: 12px; min-height: 88px; max-height: 230px; overflow: auto; padding: 7px; }
+    .move-row { display: grid; grid-template-columns: 28px 1fr 1fr; align-items: center; gap: 6px; min-height: 31px; padding: 3px 6px; border-radius: 7px; font-size: 12px; }
+    .move-row:nth-child(odd) { background: rgba(255,255,255,.035); }
+    .move-number { color: #758394; font-variant-numeric: tabular-nums; }
+    .move-san { color: #e4ebf2; font-weight: 650; }
+    .empty-moves { color: #7f8c9b; font-size: 11px; padding: 12px 8px; text-align: center; }
+    .notice { color: #94a2b1; font-size: 10px; line-height: 1.5; }
+    .notice strong { color: #c7d2de; }
+    .statusline { min-height: 18px; color: #a9b6c4; font-size: 11px; margin-top: 12px; text-align: center; }
+    .statusline.error { color: #ff9a9a; }
+    .statusline.good { color: #84eac4; }
+    @media (max-width: 760px) {
+      .app { padding: 12px 11px 22px; }
+      .topbar { margin-bottom: 12px; }
+      .layout { grid-template-columns: 1fr; gap: 12px; }
+      .board-panel { padding: 12px; }
+      .side-panel { padding: 13px; }
+      .board-wrap { width: min(94vw, 540px); }
+      .engine-pill { font-size: 9px; padding: 7px 8px; }
+      .logo { width: 39px; height: 39px; }
+      .depth-control { margin-left: 0; }
+    }
+    @media (max-width: 390px) {
+      .subtitle { font-size: 10px; }
+      .engine-pill { max-width: 125px; white-space: normal; line-height: 1.2; }
+      .btn { padding: 9px 10px; }
+      .board-controls { gap: 6px; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>🐟 Stockfish BETA</h1>
-      <div id="status" class="tag">Lichess Opening Book + Engine Ready</div>
-    </div>
-    <div class="controls">
-      <button id="gateBtn" class="active" onclick="toggleGate()">Strict GM</button>
-      <button id="peekBtn" onclick="toggleBoard()">Peek Board</button>
-      <button onclick="resetGame()">Reset</button>
-    </div>
-  </header>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">♞</div>
+        <div>
+          <h1>Stockfish BETA</h1>
+          <div class="subtitle">Play • Think • Improve</div>
+        </div>
+      </div>
+      <div class="engine-pill" id="enginePill"><span class="engine-dot"></span><span id="enginePillText">ENGINE LOADING</span></div>
+    </header>
 
-  <div id="board-box"></div>
-  <div id="chat"></div>
+    <section class="layout">
+      <section class="board-panel" aria-label="Chessboard">
+        <div class="board-topline">
+          <div class="turn-label" id="turnLabel"><span class="turn-indicator"></span><span id="turnText">White to move</span></div>
+          <div class="mini-label" id="moveCount">Move 1</div>
+        </div>
+        <div class="board-wrap"><div id="board" role="grid" aria-label="Chessboard"></div></div>
+        <div class="board-controls">
+          <button class="btn primary" type="button" id="newGameBtn">＋ New game</button>
+          <button class="btn" type="button" id="undoBtn">↶ Undo</button>
+          <button class="btn" type="button" id="flipBtn">⇅ Flip</button>
+          <span class="controls-spacer"></span>
+          <label class="depth-control" for="depthSelect">Depth
+            <select id="depthSelect" aria-label="Engine search depth">
+              <option value="8">8</option>
+              <option value="10">10</option>
+              <option value="12" selected>12</option>
+              <option value="14">14</option>
+              <option value="16">16</option>
+              <option value="18">18</option>
+            </select>
+          </label>
+        </div>
+        <div class="statusline" id="gameStatus" aria-live="polite">You play White. Stockfish plays Black.</div>
+      </section>
 
-  <form onsubmit="sendMove(event)">
-    <input id="moveInput" placeholder="Enter move (e.g. e4, Nf3, O-O)..." autocomplete="off" autocorrect="off" autocapitalize="off" />
-    <button type="submit" style="background:#2563eb; padding: 0 16px;">Send</button>
-  </form>
+      <aside class="side-panel">
+        <section class="engine-card">
+          <div class="engine-card-head">
+            <div class="engine-name">Stockfish 19</div>
+            <div class="engine-version">LOCAL WASM ENGINE</div>
+          </div>
+          <div class="engine-stats">
+            <div class="stat"><div class="stat-label">SEARCH DEPTH</div><div class="stat-value" id="depthValue">—</div></div>
+            <div class="stat"><div class="stat-label">EVAL · BLACK POV</div><div class="stat-value" id="evalValue">—</div></div>
+          </div>
+          <div class="engine-message" id="engineMessage">Starting the chess engine…</div>
+        </section>
+
+        <section>
+          <h2 class="section-title">Enter a move</h2>
+          <form class="move-entry" id="moveForm">
+            <input id="moveInput" placeholder="e4, Nf3, O-O…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Your chess move" />
+            <button class="btn primary" type="submit">Play</button>
+          </form>
+          <div class="move-hint">You can also tap a piece, then tap its destination.</div>
+        </section>
+
+        <section>
+          <h2 class="section-title">Move history</h2>
+          <div class="moves-box" id="movesBox" aria-live="polite"><div class="empty-moves">Your game moves will appear here.</div></div>
+        </section>
+
+        <div class="notice"><strong>Engine:</strong> Stockfish 19 lite, single-threaded WebAssembly. It runs in your browser; moves are not fetched from Lichess.</div>
+      </aside>
+    </section>
+  </main>
 
   <script>
-    let game = null;
-    let strictGate = true;
-    const VALID_FIRST_MOVES = ['e4', 'd4', 'Nf3', 'c4', 'g3', 'b3', 'f4', 'Nc3', 'e3', 'd3', 'c3'];
+    'use strict';
 
-    function addMsg(text, who, sub = '') {
-      const chat = document.getElementById('chat');
-      const div = document.createElement('div');
-      div.className = `msg ${who}`;
-      div.innerHTML = text + (sub ? `<div class="tag">${sub}</div>` : '');
-      chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
+    // Keep these two files together in ./stockfish/:
+    // stockfish-19-lite-single.js and stockfish-19-lite-single.wasm
+    const ENGINE_SCRIPT = './stockfish/stockfish-19-lite-single.js';
+    const FILES = 'abcdefgh';
+    const GLYPHS = {
+      wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙',
+      bk: '♚', bq: '♛', br: '♜', bb: '♝', bn: '♞', bp: '♟'
+    };
+
+    let game;
+    let worker = null;
+    let engineReady = false;
+    let engineThinking = false;
+    let waitingForEngine = false;
+    let boardFlipped = false;
+    let selectedSquare = null;
+    let legalTargets = [];
+
+    const $ = (id) => document.getElementById(id);
+
+    function setGameStatus(message, type = '') {
+      const el = $('gameStatus');
+      el.textContent = message;
+      el.className = 'statusline' + (type ? ' ' + type : '');
     }
 
-    function updateBoard() {
-      if (game) document.getElementById('board-box').textContent = game.ascii();
+    function setEngineStatus(message, ready = false) {
+      $('engineMessage').textContent = message;
+      $('enginePillText').textContent = ready ? 'STOCKFISH READY' : 'ENGINE LOADING';
+      $('enginePill').classList.toggle('ready', ready);
     }
 
-    function toggleBoard() {
-      const box = document.getElementById('board-box');
-      box.style.display = box.style.display === 'block' ? 'none' : 'block';
-      updateBoard();
+    function isGameOver() {
+      return game.game_over();
     }
 
-    function toggleGate() {
-      strictGate = !strictGate;
-      const btn = document.getElementById('gateBtn');
-      btn.classList.toggle('active', strictGate);
-      btn.textContent = strictGate ? 'Strict GM' : 'Free Play';
+    function currentTurnText() {
+      if (game.in_checkmate()) return 'Checkmate';
+      if (game.in_draw()) return 'Draw';
+      return game.turn() === 'w' ? 'White to move' : 'Stockfish thinking';
     }
 
-    async function getBookMoves(fen) {
-      try {
-        const base = 'https://explorer.' + 'lichess.ovh/lichess?variant=standard&speeds=blitz,rapid,classical&ratings=2200,2500&fen=';
-        const res = await fetch(base + encodeURIComponent(fen));
-        if (!res.ok) return [];
-        const data = await res.json();
-        return data.moves || [];
-      } catch {
-        return [];
-      }
-    }
+    function renderBoard() {
+      const root = $('board');
+      const board = game.board();
+      const history = game.history({ verbose: true });
+      const lastMove = history.length ? history[history.length - 1] : null;
+      const checkedKing = game.in_check() ? game.turn() : null;
+      legalTargets = selectedSquare ? game.moves({ square: selectedSquare, verbose: true }) : [];
+      const targets = new Map(legalTargets.map(m => [m.to, m]));
+      root.innerHTML = '';
 
-    const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
-    function evalBoard(g) {
-      if (g.in_checkmate()) return g.turn() === 'w' ? -99999 : 99999;
-      if (g.in_draw()) return 0;
-      let score = 0;
-      const b = g.board();
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const p = b[r][c];
-          if (!p) continue;
-          const center = (r >= 2 && r <= 5 && c >= 2 && c <= 5) ? 15 : 0;
-          const v = VAL[p.type] + center;
-          score += p.color === 'w' ? v : -v;
+      for (let visualRow = 0; visualRow < 8; visualRow++) {
+        for (let visualCol = 0; visualCol < 8; visualCol++) {
+          const rank = boardFlipped ? visualRow + 1 : 8 - visualRow;
+          const fileIndex = boardFlipped ? 7 - visualCol : visualCol;
+          const file = FILES[fileIndex];
+          const squareName = file + rank;
+          const piece = board[8 - rank][fileIndex];
+          const legalMove = targets.get(squareName);
+          const square = document.createElement('div');
+          square.className = 'square ' + (((fileIndex + rank) % 2 === 0) ? 'light' : 'dark');
+          square.dataset.square = squareName;
+          square.setAttribute('role', 'gridcell');
+          square.setAttribute('aria-label', squareName + (piece ? ' ' + piece.color + ' ' + piece.type : ''));
+          if (lastMove && (lastMove.from === squareName || lastMove.to === squareName)) square.classList.add('last');
+          if (selectedSquare === squareName) square.classList.add('selected');
+          if (checkedKing && piece && piece.type === 'k' && piece.color === checkedKing) square.classList.add('in-check');
+
+          if (legalMove && !piece) {
+            const dot = document.createElement('span');
+            dot.className = 'legal-dot';
+            square.appendChild(dot);
+          } else if (legalMove && piece) {
+            const ring = document.createElement('span');
+            ring.className = 'legal-capture';
+            square.appendChild(ring);
+          }
+
+          if (piece) {
+            const pieceEl = document.createElement('span');
+            pieceEl.className = 'piece ' + (piece.color === 'w' ? 'white' : 'black');
+            pieceEl.textContent = GLYPHS[piece.color + piece.type];
+            square.appendChild(pieceEl);
+            square.draggable = piece.color === 'w' && game.turn() === 'w' && !engineThinking;
+          }
+
+          if (visualRow === 7) {
+            const coord = document.createElement('span');
+            coord.className = 'coord file';
+            coord.textContent = file;
+            square.appendChild(coord);
+          }
+          if (visualCol === 0) {
+            const coord = document.createElement('span');
+            coord.className = 'coord rank';
+            coord.textContent = String(rank);
+            square.appendChild(coord);
+          }
+
+          square.addEventListener('click', () => onSquareClick(squareName));
+          square.addEventListener('dragstart', (event) => {
+            if (!piece || piece.color !== 'w' || game.turn() !== 'w' || engineThinking) {
+              event.preventDefault();
+              return;
+            }
+            selectedSquare = squareName;
+            event.dataTransfer.setData('text/plain', squareName);
+            event.dataTransfer.effectAllowed = 'move';
+            renderBoard();
+          });
+          square.addEventListener('dragover', (event) => event.preventDefault());
+          square.addEventListener('drop', (event) => {
+            event.preventDefault();
+            const from = event.dataTransfer.getData('text/plain') || selectedSquare;
+            if (from) playHumanMove({ from, to: squareName, promotion: 'q' });
+          });
+          root.appendChild(square);
         }
       }
-      return score;
+
+      $('turnLabel').classList.toggle('black', game.turn() === 'b');
+      $('turnText').textContent = currentTurnText();
+      $('moveCount').textContent = 'Move ' + (Math.floor(game.history().length / 2) + 1);
+      renderMoveHistory();
     }
 
-    function bestEngineMove(g, depth) {
-      const moves = g.moves();
-      let bestMove = moves[0];
-      let bestVal = g.turn() === 'w' ? -Infinity : Infinity;
-      for (const m of moves) {
-        g.move(m);
-        const val = minimax(g, depth - 1, -Infinity, Infinity, g.turn() === 'w');
-        g.undo();
-        if (g.turn() === 'w' && val > bestVal) { bestVal = val; bestMove = m; }
-        if (g.turn() === 'b' && val < bestVal) { bestVal = val; bestMove = m; }
-      }
-      return bestMove;
-    }
-
-    function minimax(g, depth, alpha, beta, isMax) {
-      if (depth === 0 || g.game_over()) return evalBoard(g);
-      const moves = g.moves();
-      if (isMax) {
-        let maxEval = -Infinity;
-        for (const m of moves) {
-          g.move(m);
-          maxEval = Math.max(maxEval, minimax(g, depth - 1, alpha, beta, false));
-          g.undo();
-          alpha = Math.max(alpha, maxEval);
-          if (beta <= alpha) break;
-        }
-        return maxEval;
-      } else {
-        let minEval = Infinity;
-        for (const m of moves) {
-          g.move(m);
-          minEval = Math.min(minEval, minimax(g, depth - 1, alpha, beta, true));
-          g.undo();
-          beta = Math.min(beta, minEval);
-          if (beta <= alpha) break;
-        }
-        return minEval;
-      }
-    }
-
-    async function botReply() {
-      if (game.game_over()) {
-        addMsg(game.in_checkmate() ? 'Checkmate! Game over.' : 'Draw! Game over.', 'bot');
+    function renderMoveHistory() {
+      const box = $('movesBox');
+      const history = game.history();
+      box.innerHTML = '';
+      if (!history.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-moves';
+        empty.textContent = 'Your game moves will appear here.';
+        box.appendChild(empty);
         return;
       }
-      const book = await getBookMoves(game.fen());
-      if (book.length > 0) {
-        const top = book.slice(0, 3);
-        const pick = top[Math.floor(Math.random() * top.length)];
-        const total = pick.white + pick.draws + pick.black;
-        game.move(pick.san);
-        updateBoard();
-        addMsg(pick.san, 'bot', `📖 Opening Database (${total.toLocaleString()} games)`);
+      for (let i = 0; i < history.length; i += 2) {
+        const row = document.createElement('div');
+        row.className = 'move-row';
+        const number = document.createElement('span');
+        number.className = 'move-number';
+        number.textContent = String((i / 2) + 1) + '.';
+        const white = document.createElement('span');
+        white.className = 'move-san';
+        white.textContent = history[i] || '';
+        const black = document.createElement('span');
+        black.className = 'move-san';
+        black.textContent = history[i + 1] || '';
+        row.append(number, white, black);
+        box.appendChild(row);
+      }
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function onSquareClick(square) {
+      if (game.turn() !== 'w' || engineThinking || isGameOver()) return;
+      if (selectedSquare) {
+        const candidate = legalTargets.find(move => move.to === square);
+        if (candidate) {
+          playHumanMove({ from: selectedSquare, to: square, promotion: 'q' });
+          return;
+        }
+      }
+      const piece = game.get(square);
+      if (piece && piece.color === 'w') {
+        selectedSquare = selectedSquare === square ? null : square;
       } else {
-        const pick = bestEngineMove(game, 3);
-        game.move(pick);
-        updateBoard();
-        addMsg(pick, 'bot', '⚙️ Engine Calculation (Out of book)');
+        selectedSquare = null;
+      }
+      renderBoard();
+    }
+
+    function afterHumanMove(move) {
+      selectedSquare = null;
+      $('moveInput').value = '';
+      renderBoard();
+      if (game.in_checkmate()) {
+        setGameStatus('Checkmate — you win!', 'good');
+        setEngineStatus('The game is over.', engineReady);
+      } else if (game.in_draw()) {
+        setGameStatus('Draw. Game over.');
+        setEngineStatus('The game is over.', engineReady);
+      } else {
+        setGameStatus('You played ' + move.san + '. Stockfish is thinking…');
+        requestEngineMove();
       }
     }
 
-    async function sendMove(e) {
-      e.preventDefault();
-      if (!game) return;
-      const input = document.getElementById('moveInput');
-      const raw = input.value.trim();
-      if (!raw) return;
-      input.value = '';
-
-      const formatted = raw.length === 2 ? raw.toLowerCase() : raw[0].toUpperCase() + raw.slice(1);
-      const testGame = new Chess(game.fen());
-      const move = testGame.move(formatted, { sloppy: true });
-
+    function playHumanMove(moveInput) {
+      if (!game || game.turn() !== 'w' || engineThinking || isGameOver()) return;
+      const move = game.move(moveInput);
       if (!move) {
-        addMsg(raw, 'user');
-        addMsg(`"${raw}" is an illegal move in this position.`, 'bot');
+        setGameStatus('That move is not legal in this position.', 'error');
         return;
       }
-
-      if (strictGate && game.history().length === 0 && !VALID_FIRST_MOVES.includes(move.san)) {
-        addMsg(move.san, 'user');
-        addMsg(`The notation "${move.san}" is rejected by Strict GM mode. Play a real master opening (like e4, d4, Nf3, or c4), or toggle "Strict GM" off.`, 'bot');
-        return;
-      }
-
-      game.move(move);
-      updateBoard();
-      addMsg(move.san, 'user');
-      setTimeout(botReply, 100);
+      afterHumanMove(move);
     }
 
-    function resetGame() {
+    function playHumanSan(raw) {
+      if (!raw || game.turn() !== 'w' || engineThinking || isGameOver()) return;
+      const move = game.move(raw, { sloppy: true });
+      if (!move) {
+        setGameStatus('“' + raw + '” is not a legal move here. Try SAN such as e4, Nf3, or O-O.', 'error');
+        return;
+      }
+      afterHumanMove(move);
+    }
+
+    function requestEngineMove() {
+      if (isGameOver() || game.turn() !== 'b') return;
+      if (!engineReady || !worker) {
+        waitingForEngine = true;
+        setEngineStatus('Loading Stockfish 19… your move is saved.', false);
+        return;
+      }
+      if (engineThinking) return;
+      waitingForEngine = false;
+      engineThinking = true;
+      $('depthValue').textContent = '…';
+      $('evalValue').textContent = '…';
+      setGameStatus('Stockfish is calculating…');
+      setEngineStatus('Searching the position on your device.', true);
+      renderBoard();
+      worker.postMessage('position fen ' + game.fen());
+      worker.postMessage('go depth ' + Number($('depthSelect').value));
+    }
+
+    function handleEngineLine(line) {
+      if (line === 'uciok') {
+        worker.postMessage('setoption name Hash value 32');
+        worker.postMessage('isready');
+        return;
+      }
+      if (line === 'readyok') {
+        engineReady = true;
+        setEngineStatus('Ready. Engine calculations run locally in this browser.', true);
+        if (waitingForEngine) requestEngineMove();
+        return;
+      }
+      if (line.startsWith('info ')) {
+        const depthMatch = line.match(/\bdepth (\d+)/);
+        const cpMatch = line.match(/\bscore cp (-?\d+)/);
+        const mateMatch = line.match(/\bscore mate (-?\d+)/);
+        if (depthMatch) $('depthValue').textContent = depthMatch[1];
+        if (mateMatch) $('evalValue').textContent = 'M' + mateMatch[1];
+        else if (cpMatch) {
+          const score = Number(cpMatch[1]) / 100;
+          $('evalValue').textContent = (score > 0 ? '+' : '') + score.toFixed(2);
+        }
+        return;
+      }
+      if (line.startsWith('bestmove ')) {
+        if (!engineThinking) return;
+        engineThinking = false;
+        const uciMove = line.split(/\s+/)[1];
+        if (!uciMove || uciMove === '(none)' || uciMove === '0000') {
+          renderBoard();
+          setGameStatus(game.in_checkmate() ? 'Checkmate — Stockfish wins.' : 'No legal moves.');
+          setEngineStatus('Search finished.', true);
+          return;
+        }
+        const move = game.move({
+          from: uciMove.slice(0, 2),
+          to: uciMove.slice(2, 4),
+          promotion: uciMove.length > 4 ? uciMove[4] : 'q'
+        });
+        if (!move) {
+          setGameStatus('Engine returned a move that could not be applied.', 'error');
+          setEngineStatus('Engine response error.', true);
+          return;
+        }
+        selectedSquare = null;
+        renderBoard();
+        if (game.in_checkmate()) {
+          setGameStatus('Checkmate — Stockfish wins.');
+          setEngineStatus('Game finished.', true);
+        } else if (game.in_draw()) {
+          setGameStatus('Draw. Game over.');
+          setEngineStatus('Game finished.', true);
+        } else {
+          setGameStatus('Stockfish played ' + move.san + '. Your turn.', 'good');
+          setEngineStatus('Move found. Your turn.', true);
+        }
+      }
+    }
+
+    function startEngine() {
+      try {
+        worker = new Worker(ENGINE_SCRIPT);
+        worker.onmessage = (event) => handleEngineLine(String(event.data));
+        worker.onerror = (event) => {
+          engineReady = false;
+          engineThinking = false;
+          setEngineStatus('Could not load engine files. Check the /stockfish folder.', false);
+          setGameStatus('Stockfish failed to start. Make sure both engine files are uploaded.', 'error');
+          event.preventDefault();
+        };
+        worker.postMessage('uci');
+      } catch (error) {
+        setEngineStatus('Engine worker could not start.', false);
+        setGameStatus('Your browser could not start the Stockfish worker.', 'error');
+      }
+    }
+
+    function stopSearch() {
+      if (engineThinking && worker) worker.postMessage('stop');
+      engineThinking = false;
+      waitingForEngine = false;
+    }
+
+    function newGame() {
+      stopSearch();
       game = new Chess();
-      updateBoard();
-      document.getElementById('chat').innerHTML = '';
-      addMsg('Stockfish BETA online. Connected to live Opening Database + Engine. Enter your first move.', 'bot');
+      selectedSquare = null;
+      $('depthValue').textContent = '—';
+      $('evalValue').textContent = '—';
+      if (worker && engineReady) worker.postMessage('ucinewgame');
+      renderBoard();
+      setGameStatus('New game. You play White; Stockfish plays Black.');
+      setEngineStatus(engineReady ? 'Ready for a new game.' : 'Loading Stockfish 19…', engineReady);
     }
 
-    window.addEventListener('load', resetGame);
+    function undoTurn() {
+      stopSearch();
+      if (!game.history().length) return;
+      game.undo();
+      if (game.history().length && game.turn() === 'b') game.undo();
+      selectedSquare = null;
+      $('depthValue').textContent = '—';
+      $('evalValue').textContent = '—';
+      renderBoard();
+      setGameStatus('Last turn undone. Your move.');
+      setEngineStatus('Ready.', engineReady);
+    }
+
+    function flipBoard() {
+      boardFlipped = !boardFlipped;
+      renderBoard();
+    }
+
+    $('moveForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const raw = $('moveInput').value.trim();
+      if (raw) playHumanSan(raw);
+      $('moveInput').blur();
+    });
+    $('newGameBtn').addEventListener('click', newGame);
+    $('undoBtn').addEventListener('click', undoTurn);
+    $('flipBtn').addEventListener('click', flipBoard);
+
+    if (typeof Chess === 'undefined') {
+      setGameStatus('Could not load chess.js. Check your internet connection.', 'error');
+      setEngineStatus('Chess rules library missing.', false);
+    } else {
+      game = new Chess();
+      renderBoard();
+      startEngine();
+    }
   </script>
 </body>
 </html>
