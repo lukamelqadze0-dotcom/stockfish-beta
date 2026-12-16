@@ -2,7 +2,7 @@
 
 A chat-style chess game in a single HTML file. You play White.
 
-Note: this uses its own small JavaScript engine, not the Stockfish engine.
+Note: Uses Stockfish 19 (GPL-3.0): https://github.com/nmrugg/stockfish.js
 
 ## Run it on GitHub Pages
 1. Add `index.html` and `README.md` to a repository.
