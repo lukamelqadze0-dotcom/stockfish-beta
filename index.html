@@ -10,7 +10,7 @@
 body { margin: 0; background: #131316; color: #ececf1; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 header { background: #1c1c21; padding: 12px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; border-bottom: 1px solid #2c2c34; }
 h1 { margin: 0; font-size: 17px; }
-.controls { display: flex; gap: 6px; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; }
 button { background: #2b2b36; color: #fff; border: 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
 button.active, form button { background: #2563eb; }
 #board { display: none; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); width: min(100% - 16px, 46vh); aspect-ratio: 1; margin: 8px auto; flex-shrink: 0; border-radius: 6px; overflow: hidden; }
@@ -38,6 +38,7 @@ input { flex: 1; min-width: 0; background: #26262f; border: 1px solid #383844; c
   <div class="controls">
     <button id="gateBtn" class="active">Strict GM</button>
     <button id="peekBtn">Peek Board</button>
+    <button id="timeBtn">Think 10s</button>
     <button id="tokenBtn">Book token</button>
     <button id="resetBtn">Reset</button>
   </div>
@@ -45,91 +46,13 @@ input { flex: 1; min-width: 0; background: #26262f; border: 1px solid #383844; c
 <div id="board"></div>
 <div id="chat" aria-live="polite"></div>
 <form id="form">
-  <input id="move" placeholder="Your move (e4, Nf3, exd5, O-O)" aria-label="Your move" autocomplete="off" autocorrect="off" autocapitalize="off">
+  <input id="move" aria-label="Your move" autocomplete="off" autocorrect="off" autocapitalize="off">
   <button>Send</button>
 </form>
 
-<script id="engine" type="text/js-worker">
-importScripts('https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js');
-const V = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-let g, deadline;
-
-function evaluate() {
-  const pieces = [];
-  let material = 0;
-  g.board().forEach((row, r) => row.forEach((p, c) => {
-    if (!p) return;
-    pieces.push([p, r, c]);
-    if (p.type !== 'p') material += V[p.type];
-  }));
-  const endgame = material < 2600;
-  let score = 0;
-  for (const [p, r, c] of pieces) {
-    const center = 4 - Math.abs(r - 3.5) - Math.abs(c - 3.5);
-    const rank = p.color === 'w' ? 7 - r : r; // 0 = own back rank
-    let v = V[p.type];
-    if (p.type === 'n') v += center * 10;
-    if (p.type === 'b') v += center * 6;
-    if (p.type === 'q') v += center * 2;
-    if (p.type === 'p') v += rank * (endgame ? 12 : 4) + (c === 3 || c === 4 ? rank * 5 : 0);
-    if (p.type === 'r' && rank === 6) v += 20;
-    if (p.type === 'k') v += endgame ? center * 10 : -rank * 25 + (c <= 2 || c >= 6 ? 30 : 0);
-    score += p.color === g.turn() ? v : -v;
-  }
-  return score;
-}
-
-const rankMove = m => (m.captured ? 10 * V[m.captured] - V[m.piece] + 1000 : 0) + (m.promotion === 'q' ? 900 : 0);
-const ordered = () => g.moves({ verbose: true }).sort((a, b) => rankMove(b) - rankMove(a));
-
-// Negamax with alpha-beta; below depth 0 only captures are searched
-function search(depth, alpha, beta) {
-  if (Date.now() > deadline) throw 'time';
-  let moves = ordered();
-  if (!moves.length) return g.in_check() ? -100000 - depth : 0;
-  if (g.insufficient_material()) return 0;
-  if (depth <= 0) {
-    const stand = evaluate();
-    if (stand >= beta || depth <= -4) return stand;
-    alpha = Math.max(alpha, stand);
-    moves = moves.filter(m => m.captured || m.promotion);
-  }
-  for (const m of moves) {
-    g.move(m);
-    const score = -search(depth - 1, -beta, -alpha);
-    g.undo();
-    if (score >= beta) return score;
-    alpha = Math.max(alpha, score);
-  }
-  return alpha;
-}
-
-onmessage = ({ data }) => {
-  g = new Chess(data.fen);
-  const root = ordered();
-  let best = root[0], reached = 0;
-  deadline = Date.now() + 2500;
-  try {
-    for (let depth = 1; depth <= 6; depth++) {
-      let top = -Infinity, pick = best;
-      for (const m of root) {
-        g.move(m);
-        const score = -search(depth - 1, -Infinity, -top);
-        g.undo();
-        if (score > top) { top = score; pick = m; }
-      }
-      best = pick;
-      reached = depth;
-      root.splice(root.indexOf(best), 1);
-      root.unshift(best);
-    }
-  } catch (e) { if (e !== 'time') throw e; }
-  postMessage({ id: data.id, san: best.san, depth: reached });
-};
-</script>
-
 <script>
 const $ = id => document.getElementById(id);
+const HINT = 'Your move (e4, Nf3, exd5, O-O)';
 // Piece images: Wikipedia set by Colin M.L. Burnett (CC BY-SA 3.0)
 const PIECES = 'https://chessboardjs.com/img/chesspieces/wikipedia/';
 const FIRST = ['e4', 'd4', 'Nf3', 'c4', 'g3', 'b3', 'f4', 'Nc3', 'e3', 'd3', 'c3'];
@@ -145,7 +68,7 @@ const LINES = [
   'c4 e5 Nc3 Nf6',
   'Nf3 d5 g3 Nf6 Bg2 e6'
 ];
-let game, worker, strict = true, busy = false, id = 0, token = '', sel = null;
+let game, worker, engineTimer, strict = true, busy = false, id = 0, token = '', sel = null, secs = 10;
 try { token = localStorage.getItem('lichessToken') || ''; } catch {}
 
 function say(text, who = 'bot', sub = '') {
@@ -199,7 +122,6 @@ function tap(sq) {
   draw();
 }
 
-// Exact notation wins, so bxc4 (pawn) and Bxc4 (bishop) stay different
 function findMove(raw) {
   let s = raw.replace(/[+#=!?]/g, '');
   const castle = s.toLowerCase().replace(/0/g, 'o').replace(/-/g, '');
@@ -277,13 +199,40 @@ function localBook() {
 async function botTurn() {
   const current = id;
   const book = await onlineBook(game.fen()) || localBook();
-  if (current !== id) return; // game was reset while waiting
+  if (current !== id) return;
   if (book) {
     busy = false;
     play(book.san, 'bot', book.sub);
   } else {
-    worker.postMessage({ id, fen: game.fen() });
+    const moves = game.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')).join(' ');
+    worker.postMessage('position startpos moves ' + moves);
+    worker.postMessage('go movetime ' + secs * 1000);
   }
+}
+
+// Both engine files must sit next to index.html
+function startEngine() {
+  if (worker) worker.terminate();
+  clearTimeout(engineTimer);
+  const fail = () => say('Stockfish didn’t load. Check that both engine files are next to index.html, then reload.');
+  const w = worker = new Worker('stockfish-19-lite-single.js');
+  let depth = 0;
+  engineTimer = setTimeout(fail, 30000);
+  w.onerror = () => { clearTimeout(engineTimer); fail(); };
+  w.onmessage = ({ data }) => {
+    if (w !== worker) return;
+    const line = String(data);
+    if (line === 'readyok') clearTimeout(engineTimer);
+    const d = line.match(/^info depth (\d+)/);
+    if (d && busy) $('move').placeholder = `Thinking… depth ${depth = d[1]}`;
+    const best = line.match(/^bestmove ([a-h]\S+)/);
+    if (best && busy) {
+      busy = false;
+      $('move').placeholder = HINT;
+      play(findMove(best[1]).san, 'bot', `⚙️ Stockfish 19, depth ${depth}`);
+    }
+  };
+  ['uci', 'setoption name Hash value 64', 'isready'].forEach(c => w.postMessage(c));
 }
 
 function reset() {
@@ -291,23 +240,17 @@ function reset() {
   busy = false;
   sel = null;
   game = new Chess();
-  if (worker) worker.terminate();
-  worker = new Worker(URL.createObjectURL(new Blob([$('engine').textContent], { type: 'text/javascript' })));
-  worker.onmessage = ({ data }) => {
-    if (data.id !== id) return;
-    busy = false;
-    play(data.san, 'bot', `⚙️ Engine, depth ${data.depth}`);
-  };
-  worker.onerror = () => say('The engine failed to load. Check your connection, then tap Reset.');
+  startEngine();
   draw();
   $('chat').textContent = '';
+  $('move').placeholder = HINT;
   say('Stockfish BETA ready. You play White. Type a move or tap the board.');
 }
 
 $('form').onsubmit = e => {
   e.preventDefault();
   const raw = $('move').value.trim();
-  if (!raw || busy) return; // keeps your text while the bot is thinking
+  if (!raw || busy) return;
   $('move').value = '';
   if (game.game_over()) return say('This game is over. Tap Reset to play again.');
   const move = findMove(raw);
@@ -323,6 +266,10 @@ $('gateBtn').onclick = e => {
 };
 $('peekBtn').onclick = () => {
   $('board').style.display = $('board').style.display === 'grid' ? 'none' : 'grid';
+};
+$('timeBtn').onclick = e => {
+  secs = { 10: 30, 30: 3, 3: 10 }[secs];
+  e.target.textContent = `Think ${secs}s`;
 };
 $('tokenBtn').onclick = () => {
   const value = prompt('Paste a Lichess API token (no scopes needed). Leave empty to remove it. It is saved only in this browser.');
