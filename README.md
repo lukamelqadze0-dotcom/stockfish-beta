@@ -1,1 +1,1 @@
-# stockfish-beta
+# GamaFish
