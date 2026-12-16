@@ -13,8 +13,17 @@ h1 { margin: 0; font-size: 17px; }
 .controls { display: flex; gap: 6px; }
 button { background: #2b2b36; color: #fff; border: 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
 button.active, form button { background: #2563eb; }
-#board { display: none; background: #1c1c21; margin: 0; padding: 12px; text-align: center; font: 14px/1.25 monospace; }
-#chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+#board { display: none; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); width: min(100% - 16px, 46vh); aspect-ratio: 1; margin: 8px auto; flex-shrink: 0; border-radius: 6px; overflow: hidden; }
+#board button { position: relative; padding: 0; border-radius: 0; background: #dee3e6; color: #222; font-size: 9px; }
+#board button.d { background: #8ca2ad; }
+#board img { position: absolute; inset: 0; width: 100%; height: 100%; }
+#board [data-rank]::before { content: attr(data-rank); position: absolute; top: 1px; left: 2px; }
+#board [data-file]::after { content: attr(data-file); position: absolute; bottom: 0; right: 2px; }
+#board .last { box-shadow: inset 0 0 0 99px rgba(155, 199, 0, .45); }
+#board .sel { box-shadow: inset 0 0 0 99px rgba(37, 99, 235, .55); }
+#board .check { box-shadow: inset 0 0 14px 5px #e11d48; }
+#board .hint { box-shadow: inset 0 0 0 3px #2563eb; }
+#chat { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .msg { max-width: 78%; padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.4; }
 .bot { background: #23232a; align-self: flex-start; }
 .user { background: #2563eb; align-self: flex-end; }
@@ -33,7 +42,7 @@ input { flex: 1; min-width: 0; background: #26262f; border: 1px solid #383844; c
     <button id="resetBtn">Reset</button>
   </div>
 </header>
-<pre id="board"></pre>
+<div id="board"></div>
 <div id="chat" aria-live="polite"></div>
 <form id="form">
   <input id="move" placeholder="Your move (e4, Nf3, exd5, O-O)" aria-label="Your move" autocomplete="off" autocorrect="off" autocapitalize="off">
@@ -121,6 +130,8 @@ onmessage = ({ data }) => {
 
 <script>
 const $ = id => document.getElementById(id);
+// Piece images: Wikipedia set by Colin M.L. Burnett (CC BY-SA 3.0)
+const PIECES = 'https://chessboardjs.com/img/chesspieces/wikipedia/';
 const FIRST = ['e4', 'd4', 'Nf3', 'c4', 'g3', 'b3', 'f4', 'Nc3', 'e3', 'd3', 'c3'];
 const LINES = [
   'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7',
@@ -134,7 +145,7 @@ const LINES = [
   'c4 e5 Nc3 Nf6',
   'Nf3 d5 g3 Nf6 Bg2 e6'
 ];
-let game, worker, strict = true, busy = false, id = 0, token = '';
+let game, worker, strict = true, busy = false, id = 0, token = '', sel = null;
 try { token = localStorage.getItem('lichessToken') || ''; } catch {}
 
 function say(text, who = 'bot', sub = '') {
@@ -149,6 +160,43 @@ function say(text, who = 'bot', sub = '') {
   }
   $('chat').appendChild(div);
   $('chat').scrollTop = $('chat').scrollHeight;
+}
+
+function draw() {
+  const last = game.history({ verbose: true }).pop() || {};
+  const targets = sel ? game.moves({ square: sel, verbose: true }).map(m => m.to) : [];
+  $('board').textContent = '';
+  game.board().forEach((row, r) => row.forEach((p, c) => {
+    const sq = 'abcdefgh'[c] + (8 - r);
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.setAttribute('aria-label', sq + (p ? ' ' + p.color + p.type : ''));
+    if ((r + c) % 2) cell.classList.add('d');
+    if (sq === last.from || sq === last.to) cell.classList.add('last');
+    if (sq === sel) cell.classList.add('sel');
+    if (targets.includes(sq)) cell.classList.add('hint');
+    if (p && p.type === 'k' && p.color === game.turn() && game.in_check()) cell.classList.add('check');
+    if (c === 0) cell.dataset.rank = 8 - r;
+    if (r === 7) cell.dataset.file = sq[0];
+    if (p) {
+      const img = new Image();
+      img.src = PIECES + p.color + p.type.toUpperCase() + '.png';
+      img.alt = p.color + p.type;
+      cell.appendChild(img);
+    }
+    cell.onclick = () => tap(sq);
+    $('board').appendChild(cell);
+  }));
+}
+
+function tap(sq) {
+  if (busy || game.game_over()) return;
+  const move = sel && game.moves({ square: sel, verbose: true })
+    .find(m => m.to === sq && (!m.promotion || m.promotion === 'q'));
+  if (move) return userMove(move);
+  const p = game.get(sq);
+  sel = p && p.color === game.turn() && sq !== sel ? sq : null;
+  draw();
 }
 
 // Exact notation wins, so bxc4 (pawn) and Bxc4 (bishop) stay different
@@ -178,11 +226,26 @@ function result() {
 }
 
 function play(san, who, sub) {
+  sel = null;
   game.move(san);
-  $('board').textContent = game.ascii();
+  draw();
   say(san, who, sub);
   const end = result();
   if (end) say(end);
+}
+
+function userMove(move) {
+  if (strict && !game.history().length && !FIRST.includes(move.san)) {
+    sel = null;
+    draw();
+    say(move.san, 'user');
+    return say(`Strict GM mode rejects ${move.san}. Try e4, d4, Nf3 or c4, or switch to Free Play.`);
+  }
+  play(move.san, 'user');
+  if (!game.game_over()) {
+    busy = true;
+    botTurn();
+  }
 }
 
 async function onlineBook(fen) {
@@ -216,8 +279,8 @@ async function botTurn() {
   const book = await onlineBook(game.fen()) || localBook();
   if (current !== id) return; // game was reset while waiting
   if (book) {
-    play(book.san, 'bot', book.sub);
     busy = false;
+    play(book.san, 'bot', book.sub);
   } else {
     worker.postMessage({ id, fen: game.fen() });
   }
@@ -226,18 +289,19 @@ async function botTurn() {
 function reset() {
   id++;
   busy = false;
+  sel = null;
   game = new Chess();
   if (worker) worker.terminate();
   worker = new Worker(URL.createObjectURL(new Blob([$('engine').textContent], { type: 'text/javascript' })));
   worker.onmessage = ({ data }) => {
     if (data.id !== id) return;
-    play(data.san, 'bot', `⚙️ Engine, depth ${data.depth}`);
     busy = false;
+    play(data.san, 'bot', `⚙️ Engine, depth ${data.depth}`);
   };
   worker.onerror = () => say('The engine failed to load. Check your connection, then tap Reset.');
-  $('board').textContent = game.ascii();
+  draw();
   $('chat').textContent = '';
-  say('Stockfish BETA ready. You play White. Enter your first move.');
+  say('Stockfish BETA ready. You play White. Type a move or tap the board.');
 }
 
 $('form').onsubmit = e => {
@@ -247,19 +311,9 @@ $('form').onsubmit = e => {
   $('move').value = '';
   if (game.game_over()) return say('This game is over. Tap Reset to play again.');
   const move = findMove(raw);
-  if (!move) {
-    say(raw, 'user');
-    return say(`"${raw}" isn’t a legal move here.`);
-  }
-  if (strict && !game.history().length && !FIRST.includes(move.san)) {
-    say(move.san, 'user');
-    return say(`Strict GM mode rejects ${move.san}. Try e4, d4, Nf3 or c4, or switch to Free Play.`);
-  }
-  play(move.san, 'user');
-  if (!game.game_over()) {
-    busy = true;
-    botTurn();
-  }
+  if (move) return userMove(move);
+  say(raw, 'user');
+  say(`"${raw}" isn’t a legal move here.`);
 };
 
 $('gateBtn').onclick = e => {
@@ -268,7 +322,7 @@ $('gateBtn').onclick = e => {
   e.target.textContent = strict ? 'Strict GM' : 'Free Play';
 };
 $('peekBtn').onclick = () => {
-  $('board').style.display = $('board').style.display === 'block' ? 'none' : 'block';
+  $('board').style.display = $('board').style.display === 'grid' ? 'none' : 'grid';
 };
 $('tokenBtn').onclick = () => {
   const value = prompt('Paste a Lichess API token (no scopes needed). Leave empty to remove it. It is saved only in this browser.');
